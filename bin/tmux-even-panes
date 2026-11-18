@@ -5,7 +5,45 @@
 # tmux/tmux.conf runs it from the hooks of whatever opens, closes or moves a pane.
 # Every window, not only the current one: a pane moved out leaves a gap in the
 # window it came from, which is not the one the hook runs in.
+#
+# Two window options change the spread of one window, and last while it exists:
+#
+#   @first-width  the first pane takes this share of the width (25%), and the rest
+#                 share what is left evenly. For a coordinator pane that needs less.
+#   @wide-pane    a pane id (%1) that takes @wide-width (66%) while it is in the
+#                 window; the rest share what is left.
+#
+#   tmux set -w -t main:1 @first-width 25%
+#   tmux set -w -t main:1 @wide-pane %1 \; set -w -t main:1 @wide-width 66%
+#   tmux set -w -t main:1 -u @first-width            # back to even
+#
+# Usage: tmux-even-panes [window]     default every window
 
-tmux list-windows -a -F '#{window_id}' | while read -r window; do
+spread() {
+  local window=$1 first wide share
   tmux select-layout -t "$window" even-horizontal
-done
+  mapfile -t panes < <(tmux list-panes -t "$window" -F '#{pane_id}')
+  [ "${#panes[@]}" -gt 1 ] || return 0
+
+  wide=$(tmux show -wqv -t "$window" @wide-pane)
+  if [ -n "$wide" ] && printf '%s\n' "${panes[@]}" | grep -qx -- "$wide"; then
+    tmux resize-pane -t "$wide" -x "$(tmux show -wqv -t "$window" @wide-width)"
+    return 0
+  fi
+
+  first=$(tmux show -wqv -t "$window" @first-width)
+  [ -n "$first" ] || return 0
+  tmux resize-pane -t "${panes[0]}" -x "$first"
+  # Resizing the first pane only moves its border with the second: share out the rest
+  # again, every pane but the last, which takes what remains.
+  share=$(( ($(tmux display -p -t "$window" '#{window_width}') - $(tmux display -p -t "${panes[0]}" '#{pane_width}') - ${#panes[@]} + 1) / (${#panes[@]} - 1) ))
+  for pane in "${panes[@]:1:${#panes[@]}-2}"; do
+    tmux resize-pane -t "$pane" -x "$share"
+  done
+}
+
+if [ -n "${1:-}" ]; then
+  spread "$1"
+else
+  tmux list-windows -a -F '#{window_id}' | while read -r window; do spread "$window"; done
+fi
