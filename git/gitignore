@@ -18,3 +18,5 @@ doc/_*
 # Manual test files
 *Prueba*
 *prueba*
+
+**/.claude/settings.local.json
