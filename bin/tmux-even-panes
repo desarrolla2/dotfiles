@@ -21,6 +21,10 @@
 
 spread() {
   local window=$1 first wide share
+  # A zoomed window is left alone until the zoom ends: select-layout and resize-pane would
+  # unzoom it, and the hooks run this for every window whenever a pane opens or closes
+  # anywhere. tmux.conf runs it again for the window when its zoom is turned off.
+  [ "$(tmux display -p -t "$window" '#{window_zoomed_flag}')" = 1 ] && return 0
   tmux select-layout -t "$window" even-horizontal
   mapfile -t panes < <(tmux list-panes -t "$window" -F '#{pane_id}')
   [ "${#panes[@]}" -gt 1 ] || return 0
